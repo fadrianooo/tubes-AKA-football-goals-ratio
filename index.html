@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rasio Gol per Pertandingan: Iteratif vs Rekursif</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --ink:#1f2937; --mut:#6b7280; --line:#e5e7eb; --acc:#2563eb; --it:#2563eb; --rec:#ea580c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:22px 20px 6px; max-width:1100px; margin:0 auto; }
+  h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:var(--mut); font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:12px 20px 40px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin-bottom:12px; }
+  .lbl { font-weight:600; min-width:92px; }
+  label.opt { display:inline-flex; gap:6px; align-items:center; cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); background:#fff; padding:5px 11px; border-radius:999px; cursor:pointer; font:inherit; }
+  .chip.active { background:var(--acc); color:#fff; border-color:var(--acc); }
+  input[type=number] { width:100px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  button.btn { padding:8px 16px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; font:inherit; cursor:pointer; }
+  button.btn.sec { background:#fff; color:var(--acc); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .info { color:var(--mut); font-size:13px; }
+  #status { min-height:20px; font-size:13px; color:var(--mut); }
+  #status.err { color:#b91c1c; }
+  .wrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th,td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  th:first-child,td:first-child { text-align:left; }
+  th { background:#f9fafb; font-weight:600; }
+  td.it { color:var(--it); } td.rec { color:var(--rec); }
+  .ok { color:#15803d; font-weight:600; } .bad { color:#b91c1c; font-weight:600; }
+  .chartbox { position:relative; height:360px; }
+  .empty { color:var(--mut); text-align:center !important; padding:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rasio Gol per Pertandingan (goals/matches): Iteratif vs Rekursif</h1>
+  <p>Menyederhanakan (FPB/GCD) dan menghitung rasio statistik pertandingan pemain; membandingkan running time kedua algoritma.</p>
+</header>
+
+<main>
+  <!-- FITUR 1 + 2 + 3: antarmuka, pilihan mode, input ukuran -->
+  <section class="card" aria-label="Pengaturan">
+    <h2>Pengaturan</h2>
+
+    <div class="row">
+      <span class="lbl">Mode</span>
+      <label class="opt"><input type="radio" name="mode" value="iter"> Iteratif</label>
+      <label class="opt"><input type="radio" name="mode" value="rec"> Rekursif</label>
+      <label class="opt"><input type="radio" name="mode" value="both" checked> Bandingkan keduanya</label>
+    </div>
+
+    <div class="row">
+      <span class="lbl">Ukuran data (n)</span>
+      <div class="chips" id="chips"></div>
+      <label class="opt">Custom: <input type="number" id="nInput" min="1" max="10000" step="1" value="1000"></label>
+    </div>
+
+    <div class="row">
+      <span class="lbl">Dataset</span>
+      <input type="file" id="csvFile" accept=".csv,text/csv">
+      <button class="btn sec" id="btnSample" type="button">Pakai sampel bawaan</button>
+    </div>
+    <div class="info" id="dsInfo"></div>
+    <div class="info">CSV memerlukan kolom <b>goals</b> (atau Gls) dan <b>matches</b> (atau MP / Apps). Jika n lebih besar dari jumlah baris, data diulang secara siklik.</div>
+
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="btnRun" type="button">Jalankan Benchmark</button>
+      <button class="btn sec" id="btnAll" type="button">Jalankan Semua Preset</button>
+      <button class="btn sec" id="btnReset" type="button">Reset Hasil</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- FITUR 4: tabel hasil -->
+  <section class="card" aria-label="Tabel hasil">
+    <h2>Tabel Hasil</h2>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>n</th>
+            <th>Iteratif</th>
+            <th>Rekursif</th>
+            <th>Selisih (Rek − Iter)</th>
+            <th>Rasio rata-rata</th>
+            <th>Rasio agregat (ΣG/ΣM)</th>
+            <th>Valid / matches=0</th>
+            <th>Hasil sama?</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"><tr><td colspan="8" class="empty">Belum ada hasil. Pilih ukuran data lalu klik "Jalankan Benchmark".</td></tr></tbody>
+      </table>
+    </div>
+    <div class="info" style="margin-top:8px">Rasio rata-rata = rata-rata (g/m) atas baris dengan matches &gt; 0. Baris matches = 0 tidak dihitung (pembagian nol dihindari) dan dihitung terpisah.</div>
+  </section>
+
+  <!-- FITUR 5: grafik -->
+  <section class="card" aria-label="Grafik">
+    <h2>Grafik Running Time vs Ukuran Input</h2>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+/* ===================== DATASET SAMPEL BAWAAN (ilustratif) ===================== */
+// [nama, tim, goals, matches]  -- angka ilustratif, BUKAN statistik resmi.
+// Sengaja memuat baris matches = 0 untuk menguji penanganan pembagian nol.
+const SAMPLE = [
+  ["Pemain 01","Tim A",25,30],["Pemain 02","Tim A",18,34],["Pemain 03","Tim A",7,28],["Pemain 04","Tim A",2,31],
+  ["Pemain 05","Tim B",30,36],["Pemain 06","Tim B",12,24],["Pemain 07","Tim B",9,33],["Pemain 08","Tim B",0,12],
+  ["Pemain 09","Tim C",21,27],["Pemain 10","Tim C",15,15],["Pemain 11","Tim C",4,38],["Pemain 12","Tim C",0,0],
+  ["Pemain 13","Tim D",33,38],["Pemain 14","Tim D",8,16],["Pemain 15","Tim D",11,29],["Pemain 16","Tim D",3,0],
+  ["Pemain 17","Tim E",19,32],["Pemain 18","Tim E",6,10],["Pemain 19","Tim E",1,20],["Pemain 20","Tim E",14,37],
+  ["Pemain 21","Tim F",27,35],["Pemain 22","Tim F",5,18],["Pemain 23","Tim F",0,0],["Pemain 24","Tim F",16,22],
+  ["Pemain 25","Tim G",10,26],["Pemain 26","Tim G",22,25],["Pemain 27","Tim G",13,39],["Pemain 28","Tim G",2,8],
+  ["Pemain 29","Tim H",24,29],["Pemain 30","Tim H",17,30],["Pemain 31","Tim H",9,9],["Pemain 32","Tim H",36,0]
+];
+
+const PRESETS = [1, 10, 20, 50, 100, 500, 1000, 5000, 10000];
+const MAX_N = 10000;
+const GOAL_KEYS  = ['goals','goal','gol','gls','total_goals','goals_scored'];
+const MATCH_KEYS = ['matches','matches_played','match','mp','apps','appearances','games','games_played','pertandingan'];
+
+//#ALGO-START
+/* ===================== ALGORITMA ===================== */
+// Setiap baris i: g = G[i], m = M[i].
+//   m = 0  -> dilewati (dihitung di "zero"), mencegah pembagian nol.
+//   m > 0  -> d = gcd(g,m); sederhanakan g/m menjadi (g/d)/(m/d); ratio = sn/sd.
+// Hasil: {sumRatio, valid, zero, sg, sm, chk}
+
+function gcdIter(a, b) {                 // Euclid iteratif, O(log min(a,b))
+  while (b !== 0) { const t = a % b; a = b; b = t; }
+  return a;
+}
+function gcdRec(a, b) {                  // Euclid rekursif, kedalaman O(log min(a,b))
+  return b === 0 ? a : gcdRec(b, a % b);
+}
+
+// ---- ITERATIF: satu loop for, akumulator lokal. T(n)=Θ(n)·gcd, ruang O(1)
+function iterative(G, M, n) {
+  let sumRatio = 0, valid = 0, zero = 0, sg = 0, sm = 0, chk = 0;
+  for (let i = 0; i < n; i++) {
+    const m = M[i];
+    if (m === 0) { zero++; continue; }
+    const g = G[i];
+    const d = gcdIter(g, m);
+    const sn = g / d, sd = m / d;
+    sumRatio += sn / sd; valid++; sg += g; sm += m; chk += sn + sd;
+  }
+  return { sumRatio, valid, zero, sg, sm, chk };
+}
+
+// ---- REKURSIF (divide and conquer): T(n)=2T(n/2)+O(1) => Θ(n).
+// Kedalaman rekursi = ceil(log2 n) <= 14 untuk n=10.000 -> aman dari stack overflow.
+function recRange(G, M, lo, hi) {
+  if (hi - lo === 1) {                   // basis: satu elemen
+    const m = M[lo];
+    if (m === 0) return { sumRatio: 0, valid: 0, zero: 1, sg: 0, sm: 0, chk: 0 };
+    const g = G[lo];
+    const d = gcdRec(g, m);
+    const sn = g / d, sd = m / d;
+    return { sumRatio: sn / sd, valid: 1, zero: 0, sg: g, sm: m, chk: sn + sd };
+  }
+  const mid = (lo + hi) >>> 1;
+  const a = recRange(G, M, lo, mid);
+  const b = recRange(G, M, mid, hi);
+  return {                               // gabungkan (combine)
+    sumRatio: a.sumRatio + b.sumRatio, valid: a.valid + b.valid, zero: a.zero + b.zero,
+    sg: a.sg + b.sg, sm: a.sm + b.sm, chk: a.chk + b.chk
+  };
+}
+function recursive(G, M, n) {
+  if (n <= 0) return { sumRatio: 0, valid: 0, zero: 0, sg: 0, sm: 0, chk: 0 };
+  return recRange(G, M, 0, n);
+}
+
+/* ===================== BENCHMARK ===================== */
+// Warm-up (agar JIT stabil) -> kalibrasi jumlah pengulangan k (>= MIN_MS per sampel,
+// mengatasi resolusi timer kasar) -> SAMPLES sampel -> rata-rata waktu per eksekusi (ms).
+const WARM = 15, SAMPLES = 7, MIN_MS = 4;
+let sink = 0;                            // mencegah dead-code elimination
+function consume(r) { return r.valid + r.chk + r.sumRatio; }
+function measure(fn, G, M, n) {
+  for (let i = 0; i < WARM; i++) sink += consume(fn(G, M, n));
+  let k = 1;
+  for (;;) {
+    const t0 = performance.now();
+    for (let i = 0; i < k; i++) sink += consume(fn(G, M, n));
+    const dt = performance.now() - t0;
+    if (dt >= MIN_MS || k >= (1 << 22)) break;
+    k *= dt < 0.01 ? 16 : 2;
+  }
+  let total = 0;
+  for (let s = 0; s < SAMPLES; s++) {
+    const t0 = performance.now();
+    for (let i = 0; i < k; i++) sink += consume(fn(G, M, n));
+    total += (performance.now() - t0) / k;
+  }
+  return total / SAMPLES;                // ms per eksekusi
+}
+//#ALGO-END
+
+/* ===================== DATA ===================== */
+let base = { g: null, m: null, label: '' };
+const results = new Map();
+let chart = null, running = false;
+
+function setBase(rows, label) {
+  base.g = Int32Array.from(rows.map(r => r[0]));
+  base.m = Int32Array.from(rows.map(r => r[1]));
+  const zeros = rows.filter(r => r[1] === 0).length;
+  base.label = `${label}: ${rows.length} baris, ${zeros} baris dengan matches = 0`;
+  document.getElementById('dsInfo').textContent = 'Dataset aktif -> ' + base.label +
+    (label.startsWith('Sampel') ? ' (angka ilustratif, bukan statistik resmi).' : '.');
+}
+function useSample() { setBase(SAMPLE.map(r => [r[2], r[3]]), 'Sampel bawaan'); results.clear(); render(); }
+
+function makeData(n) {
+  const L = base.g.length, G = new Int32Array(n), M = new Int32Array(n);
+  for (let i = 0; i < n; i++) { G[i] = base.g[i % L]; M[i] = base.m[i % L]; }
+  return { G, M };
+}
+
+function parseCSV(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+  if (lines.length < 2) throw new Error('File CSV kosong atau tidak memiliki baris data.');
+  const delim = lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
+  const split = line => {
+    const out = []; let cur = '', q = false;
+    for (const ch of line) {
+      if (ch === '"') q = !q;
+      else if (ch === delim && !q) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out.map(s => s.trim());
+  };
+  const head = split(lines[0]).map(h => h.toLowerCase());
+  const gi = head.findIndex(h => GOAL_KEYS.includes(h));
+  const mi = head.findIndex(h => MATCH_KEYS.includes(h));
+  if (gi < 0 || mi < 0) throw new Error('Kolom goals/matches tidak ditemukan. Gunakan header seperti "goals,matches" atau "Gls,MP".');
+  const rows = []; let skipped = 0;
+  for (let i = 1; i < lines.length; i++) {
+    const c = split(lines[i]);
+    const g = Number(c[gi]), m = Number(c[mi]);
+    if (Number.isInteger(g) && Number.isInteger(m) && g >= 0 && m >= 0) rows.push([g, m]); else skipped++;
+  }
+  if (!rows.length) throw new Error('Tidak ada baris valid (goals & matches harus bilangan bulat >= 0).');
+  return { rows, skipped };
+}
+
+/* ===================== UI ===================== */
+const $ = id => document.getElementById(id);
+const tick = () => new Promise(r => setTimeout(r, 0));
+function setStatus(msg, err) { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+
+function fmtTime(ms) {
+  if (ms >= 1) return ms.toFixed(3) + ' ms';
+  const us = ms * 1000;
+  return (us >= 1 ? us.toFixed(2) : us.toFixed(3)) + ' µs';
+}
+function fmtDiff(d) { return (d >= 0 ? '+' : '−') + fmtTime(Math.abs(d)); }
+
+function buildChips() {
+  const box = $('chips');
+  PRESETS.forEach(n => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = n; b.dataset.n = n;
+    b.addEventListener('click', () => { $('nInput').value = n; syncChips(); });
+    box.appendChild(b);
+  });
+  syncChips();
+}
+function syncChips() {
+  const v = Number($('nInput').value);
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', Number(c.dataset.n) === v));
+}
+function setBusy(b) { running = b; ['btnRun','btnAll','btnReset','btnSample','csvFile'].forEach(id => $(id).disabled = b); }
+
+function render() {
+  const rows = [...results.values()].sort((a, b) => a.n - b.n);
+  const tb = $('tbody');
+  if (!rows.length) {
+    tb.innerHTML = '<tr><td colspan="8" class="empty">Belum ada hasil. Pilih ukuran data lalu klik "Jalankan Benchmark".</td></tr>';
+  } else {
+    tb.innerHTML = rows.map(e => {
+      const r = e.ri || e.rr;
+      const avg = r.valid ? (r.sumRatio / r.valid).toFixed(4) : 'N/A';
+      let agg = 'N/A';
+      if (r.sm > 0) { const d = gcdIter(r.sg, r.sm); agg = (r.sg / r.sm).toFixed(4) + ' (' + (r.sg / d) + ':' + (r.sm / d) + ')'; }
+      let diff = '—', same = '—';
+      if (e.ti !== undefined && e.tr !== undefined) {
+        diff = fmtDiff(e.tr - e.ti) + (e.ti > 0 ? ' (×' + (e.tr / e.ti).toFixed(2) + ')' : '');
+        const a = e.ri, b = e.rr;
+        const ok = a.valid === b.valid && a.zero === b.zero && a.sg === b.sg && a.sm === b.sm && a.chk === b.chk &&
+                   Math.abs(a.sumRatio - b.sumRatio) <= 1e-9 * Math.max(1, Math.abs(a.sumRatio));
+        same = ok ? '<span class="ok">✔ sama</span>' : '<span class="bad">✖ beda</span>';
+      }
+      return `<tr><td>${e.n}</td><td class="it">${e.ti !== undefined ? fmtTime(e.ti) : '—'}</td>` +
+             `<td class="rec">${e.tr !== undefined ? fmtTime(e.tr) : '—'}</td><td>${diff}</td>` +
+             `<td>${avg}</td><td>${agg}</td><td>${r.valid} / ${r.zero}</td><td>${same}</td></tr>`;
+    }).join('');
+  }
+  updateChart(rows);
+}
+
+function updateChart(rows) {
+  if (typeof Chart === 'undefined') {
+    if (!$('chart').dataset.warned) { $('chart').parentElement.insertAdjacentHTML('beforeend',
+      '<div class="info">Chart.js tidak termuat (perlu koneksi internet untuk CDN). Tabel tetap berfungsi.</div>'); $('chart').dataset.warned = '1'; }
+    return;
+  }
+  const pts = key => rows.filter(e => e[key] !== undefined).map(e => ({ x: e.n, y: Math.max(e[key] * 1000, 0.001) }));
+  if (!chart) {
+    chart = new Chart($('chart'), {
+      type: 'line',
+      data: { datasets: [
+        { label: 'Iteratif', data: [], borderColor: '#2563eb', backgroundColor: '#2563eb', pointStyle: 'circle', pointRadius: 5, tension: 0.15 },
+        { label: 'Rekursif (divide & conquer)', data: [], borderColor: '#ea580c', backgroundColor: '#ea580c', pointStyle: 'triangle', pointRadius: 6, tension: 0.15 }
+      ] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        parsing: false,
+        scales: {
+          x: { type: 'logarithmic', min: 1, max: 10000, title: { display: true, text: 'Ukuran input n (skala log)' },
+               ticks: { callback: v => [1,10,100,1000,10000].includes(v) ? v : '' } },
+          y: { type: 'logarithmic', ticks: { callback: v => [0.01,0.1,1,10,100,1000,10000].includes(v) ? v : '' }, title: { display: true, text: 'Running time rata-rata (µs, skala log)' } }
+        },
+        plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: n=${c.parsed.x}, ${fmtTime(c.parsed.y / 1000)}` } } }
+      }
+    });
+  }
+  chart.data.datasets[0].data = pts('ti');
+  chart.data.datasets[1].data = pts('tr');
+  chart.update();
+}
+
+async function runBenchmark(sizes) {
+  if (running) return;
+  setBusy(true);
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  try {
+    for (const n of sizes) {
+      setStatus(`Mengukur n = ${n} (warm-up + ${SAMPLES} sampel)...`);
+      await tick();
+      const { G, M } = makeData(n);
+      const e = { n };
+      if (mode !== 'rec')  { e.ti = measure(iterative, G, M, n); e.ri = iterative(G, M, n); }
+      if (mode !== 'iter') { e.tr = measure(recursive, G, M, n); e.rr = recursive(G, M, n); }
+      results.set(n, e);
+      render();
+      await tick();
+    }
+    setStatus('Selesai.');
+  } catch (err) {
+    setStatus('Terjadi kesalahan: ' + err.message, true);
+  } finally { setBusy(false); }
+}
+
+function onRun() {
+  const n = Number($('nInput').value);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_N) { setStatus(`Ukuran data harus bilangan bulat 1 s.d. ${MAX_N}.`, true); return; }
+  runBenchmark([n]);
+}
+
+/* ===================== EVENT ===================== */
+$('btnRun').addEventListener('click', onRun);
+$('btnAll').addEventListener('click', () => runBenchmark(PRESETS));
+$('btnReset').addEventListener('click', () => { results.clear(); render(); setStatus('Hasil direset.'); });
+$('btnSample').addEventListener('click', () => { useSample(); setStatus('Memakai sampel bawaan.'); });
+$('nInput').addEventListener('input', syncChips);
+$('csvFile').addEventListener('change', ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const { rows, skipped } = parseCSV(String(rd.result));
+      setBase(rows, 'CSV "' + f.name + '"');
+      results.clear(); render();
+      setStatus(`CSV dimuat: ${rows.length} baris valid` + (skipped ? `, ${skipped} baris dilewati.` : '.'));
+    } catch (err) { setStatus(err.message, true); }
+  };
+  rd.onerror = () => setStatus('Gagal membaca file.', true);
+  rd.readAsText(f);
+});
+
+buildChips();
+useSample();
+})();
+</script>
+</body>
+</html>
