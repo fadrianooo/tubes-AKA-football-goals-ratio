@@ -10,9 +10,8 @@ Topik: menyederhanakan dan menghitung rasio goals/matches pada dataset Football 
 
 
 ## Cara menjalankan
-1. Unduh atau clone repositori ini.
-2. Buka `index.html` di browser (butuh internet untuk memuat Chart.js dari CDN).
-3. Pilih mode dan ukuran n, lalu klik "Jalankan Benchmark".
+1. Buka `index.html` dengan link: https://github.com/fadrianooo/tubes-AKA-football-goals-ratio/settings/pages di browser (butuh internet untuk memuat Chart.js dari CDN).
+2. Pilih mode dan ukuran n, lalu klik "Jalankan Benchmark".
 
 ## Dataset
 Dataset bawaan sudah tertanam di kode. Untuk memakai data Kaggle, unggah CSV
